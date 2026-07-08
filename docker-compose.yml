@@ -109,6 +109,29 @@ services:
     volumes:
       - ./airflow/dags:/opt/airflow/dags
     command: airflow scheduler
+  
+  # ADD THIS SERVICE to your existing docker-compose.yml
+# paste it under the "services:" section, before the "volumes:" section
+
+# Replace your existing docling-service in docker-compose.yml with this:
+
+  docling-service:
+    build:
+      context: ./docling-service
+      dockerfile: Dockerfile
+    ports: ["8001:8001"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8001/health || exit 1"]
+      interval: 30s
+      retries: 5
+      start_period: 120s
 
 volumes:
   pg_data:

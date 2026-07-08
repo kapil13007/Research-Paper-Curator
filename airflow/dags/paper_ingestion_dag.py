@@ -1,6 +1,9 @@
-"""Daily arXiv ingestion DAG.
+"""Daily arXiv ingestion DAG — V2 with full PDF parsing via Docling service.
 
 daily_sync -> fetch_and_parse -> chunk_and_index -> generate_report -> clean_up
+
+fetch_and_parse now calls the dedicated Docling HTTP service for full PDF text,
+falling back to the abstract if parsing fails.
 """
 from datetime import datetime, timedelta
 
@@ -13,9 +16,10 @@ default_args = {
     "retry_delay": timedelta(minutes=2),
 }
 
+DOCLING_URL = "http://docling-service:8001/parse"
+
 
 def task_daily_sync(**ctx):
-    """Fetch latest paper metadata and decide which are new."""
     from ingestion.arxiv_fetcher import fetch_recent_papers
     from ingestion.indexer import known_paper_ids
 
@@ -39,7 +43,8 @@ def task_daily_sync(**ctx):
 
 
 def task_fetch_and_parse(**ctx):
-    """Use abstracts as parsed text — no Docling, no PDF downloads needed."""
+    """Download + parse PDFs via Docling service, fall back to abstract on failure."""
+    import httpx
     import psycopg2
     from ingestion.config import IngestConfig
 
@@ -64,9 +69,35 @@ def task_fetch_and_parse(**ctx):
             ingested_at TIMESTAMP DEFAULT NOW()
         )
     """)
+    conn.commit()
+
     errors = []
-    parsed = 0
+    parsed_full = 0
+    parsed_abstract = 0
+
     for p in new_papers:
+        # Try Docling service for full PDF text
+        parsed_text = None
+        method = "abstract"
+        try:
+            resp = httpx.post(
+                DOCLING_URL,
+                json={"pdf_url": p["pdf_url"], "arxiv_id": p["arxiv_id"]},
+                timeout=180,
+            )
+            if resp.status_code == 200:
+                parsed_text = resp.json().get("text", "").strip()
+                method = resp.json().get("method", "docling")
+                if parsed_text:
+                    parsed_full += 1
+        except Exception as e:
+            print(f"[parser] Docling service error for {p['arxiv_id']}: {e}")
+
+        # Fall back to abstract if Docling failed or returned empty
+        if not parsed_text:
+            parsed_text = p["abstract"]
+            parsed_abstract += 1
+
         try:
             cur.execute("""
                 INSERT INTO papers (arxiv_id, title, authors, abstract,
@@ -82,27 +113,26 @@ def task_fetch_and_parse(**ctx):
                 ",".join(p["categories"]),
                 p["published"],
                 p["pdf_url"],
-                p["abstract"],   # use abstract as parsed_text
+                parsed_text,
             ))
-            parsed += 1
         except Exception as e:
             errors.append(f"{p['arxiv_id']}: {e}")
             conn.rollback()
+
     conn.commit()
     cur.close()
     conn.close()
-    print(f"parsed={parsed} errors={len(errors)}")
+    print(f"parsed_full={parsed_full} parsed_abstract={parsed_abstract} errors={len(errors)}")
     ctx["ti"].xcom_push(key="errors", value=errors)
 
 
 def task_chunk_and_index(**ctx):
-    """Chunk parsed text, embed with Jina, bulk-index to OpenSearch."""
     import psycopg2
     from ingestion.chunker import chunk_text
     from ingestion.embedder import embed_passages
-    from ingestion.indexer import get_os, index_chunks
+    from ingestion.indexer import index_chunks
     from ingestion.arxiv_fetcher import ArxivPaper
-    from datetime import datetime
+    from datetime import datetime as dt
     from ingestion.config import IngestConfig
 
     new_papers = ctx["ti"].xcom_pull(key="new_papers", task_ids="daily_sync") or []
@@ -127,7 +157,7 @@ def task_chunk_and_index(**ctx):
             authors=p["authors"],
             abstract=p["abstract"],
             categories=p["categories"],
-            published=datetime.fromisoformat(p["published"]) if p["published"] else None,
+            published=dt.fromisoformat(p["published"]) if p["published"] else None,
             pdf_url=p["pdf_url"],
         )
         embeddings = embed_passages(chunks)
@@ -141,7 +171,6 @@ def task_chunk_and_index(**ctx):
 
 def task_generate_report(**ctx):
     from ingestion.report import write_report
-
     ti = ctx["ti"]
     new_papers = ti.xcom_pull(key="new_papers", task_ids="daily_sync") or []
     write_report(
@@ -159,7 +188,7 @@ def task_clean_up(**ctx):
 
 with DAG(
     dag_id="paper_ingestion",
-    description="Daily arXiv paper curation: fetch -> parse -> chunk -> embed -> index",
+    description="Daily arXiv paper curation: fetch -> parse (Docling) -> chunk -> embed -> index",
     default_args=default_args,
     schedule="@daily",
     start_date=datetime(2026, 1, 1),
