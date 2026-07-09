@@ -1,11 +1,6 @@
 export default function SourceCard({ index, source }) {
   return (
-    <a
-      className="source-card"
-      href={source.arxiv_url || '#'}
-      target="_blank"
-      rel="noreferrer"
-    >
+    <a className="source-card" href={source.arxiv_url || '#'} target="_blank" rel="noreferrer">
       <span className="source-index">[{index}]</span>
       <div>
         <div className="source-title">{source.title}</div>

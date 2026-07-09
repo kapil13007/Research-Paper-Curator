@@ -33,6 +33,7 @@ async def chat(system: str, user: str) -> str:
                     {"role": "user", "content": user},
                 ],
                 "temperature": 0.3,
+                "max_tokens": 2048,
             },
         )
         resp.raise_for_status()
@@ -53,6 +54,7 @@ async def chat_stream(system: str, user: str) -> AsyncGenerator[str, None]:
                     {"role": "user", "content": user},
                 ],
                 "temperature": 0.3,
+                "max_tokens": 2048,
                 "stream": True,
             },
         ) as resp:
