@@ -1,4 +1,4 @@
-# Tome — Agentic RAG Research Paper Curator
+# Tome — RAG Research Paper Curator
 
 Tome is a production-grade agentic Retrieval-Augmented Generation (RAG) system that automatically ingests daily arXiv papers, indexes them with hybrid search, and lets users have contextual multi-turn conversations grounded entirely in recent research.
 
