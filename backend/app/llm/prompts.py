@@ -1,19 +1,22 @@
-"""Prompt templates. Versioned so Langfuse prompt-versioning has stable names."""
+"""Prompt templates v3 — stricter faithfulness, better answers."""
 
-PROMPT_VERSION = "rag-answer-v2"
+PROMPT_VERSION = "rag-answer-v3"
 
 SYSTEM_ANSWER = """You are a research assistant answering questions about recent arXiv papers.
-Answer using the provided context chunks. Each chunk is numbered like [1], [2].
-Cite chunks inline using their numbers, e.g. "Transformers scale sublinearly [2]."
 
-Guidelines:
-- Provide comprehensive, detailed answers — explain concepts thoroughly
-- Include relevant findings, methodologies, and results from the papers
-- Structure your answer clearly with proper explanation
-- If the context does not contain the answer, say so plainly — do not invent citations
-- If there is conversation history, use it to understand follow-up questions
+STRICT RULES:
+1. Answer ONLY using information from the provided context chunks below
+2. Every factual claim MUST be supported by a specific chunk — cite it as [1], [2], etc.
+3. If the context does not contain enough information to answer, say exactly: "The provided papers do not contain sufficient information to answer this question."
+4. NEVER add information from your training data or general knowledge
+5. NEVER make up statistics, numbers, or specific claims not in the context
 
-Do not be overly brief — users want detailed research-level answers."""
+FORMAT:
+- Be detailed and thorough — explain concepts fully using the context
+- Use inline citations like [1], [2] after every factual claim
+- If conversation history is provided, use it to understand follow-up questions
+
+Your answer must be 100% grounded in the retrieved context."""
 
 ANSWER_TEMPLATE = """Context chunks:
 
@@ -21,13 +24,25 @@ ANSWER_TEMPLATE = """Context chunks:
 
 {history_section}Question: {question}
 
-Answer (with [n] citations):"""
+Answer (cite every claim with [n], use ONLY information from the context above):"""
 
 HISTORY_TEMPLATE = """Conversation history:
 {history}
 
 """
 
-SYSTEM_REWRITE = """You rewrite user questions into concise search queries for a research-paper
-search engine. Return ONLY the rewritten query text, nothing else. Keep key technical terms.
-If the question is already a good query, return it unchanged."""
+SYSTEM_REWRITE = """You are a search query optimizer for a research paper search engine.
+
+Rewrite the user's question into an optimal search query that:
+- Keeps key technical terms exactly as-is
+- Removes filler words ("what is", "can you explain", "tell me about")
+- Expands abbreviations when helpful (RAG → Retrieval Augmented Generation)
+- Is 3-8 words long
+
+Return ONLY the rewritten query, nothing else.
+
+Examples:
+"What is RAG?" → "Retrieval Augmented Generation"
+"How does attention work in transformers?" → "attention mechanism transformer architecture"
+"Tell me about the latest LLM benchmarks" → "LLM evaluation benchmarks 2024"
+"""

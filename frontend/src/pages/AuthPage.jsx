@@ -3,7 +3,7 @@ import { login, register } from '../api.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
 export default function AuthPage() {
-  const [mode, setMode] = useState('login') // 'login' | 'register'
+  const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -29,8 +29,8 @@ export default function AuthPage() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <div className="auth-logo">📚</div>
-        <h1>Research Paper Curator</h1>
+        <img src="/tome-logo.png" className="auth-logo-img" alt="Tome" />
+        <h1>Tome</h1>
         <p className="auth-subtitle">Ask questions about the latest arXiv papers</p>
 
         <div className="auth-tabs">
@@ -41,17 +41,11 @@ export default function AuthPage() {
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label>Email</label>
-            <input
-              type="email" value={email} onChange={e => setEmail(e.target.value)}
-              placeholder="you@example.com" required autoFocus
-            />
+            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required autoFocus />
           </div>
           <div className="form-group">
             <label>Password</label>
-            <input
-              type="password" value={password} onChange={e => setPassword(e.target.value)}
-              placeholder="••••••••" required minLength={6}
-            />
+            <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" required minLength={6} />
           </div>
           {error && <div className="auth-error">{error}</div>}
           <button type="submit" className="auth-submit" disabled={loading}>

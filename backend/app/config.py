@@ -36,10 +36,11 @@ class Settings(BaseSettings):
     langfuse_host: str = "https://cloud.langfuse.com"
 
     # --- Retrieval knobs ---
-    bm25_top_k: int = 20
-    vector_top_k: int = 20
+# --- Retrieval knobs ---
+    bm25_top_k: int = 10
+    vector_top_k: int = 10
     rrf_k: int = 60
-    final_top_k: int = 8
+    final_top_k: int = 5
     latest_papers_limit: int = 10
 
     @property

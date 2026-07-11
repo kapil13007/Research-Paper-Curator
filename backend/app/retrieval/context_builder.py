@@ -1,13 +1,25 @@
-"""Assemble the final top-K chunks into LLM-ready context + source metadata."""
+"""Context builder with source deduplication — max 2 chunks per paper."""
 from app.config import get_settings
 from app.schemas import SourceChunk
 
 settings = get_settings()
+MAX_CHUNKS_PER_PAPER = 2
 
 
 def build_context(hits: list[dict], top_k: int | None = None) -> tuple[str, list[SourceChunk]]:
     top_k = top_k or settings.final_top_k
-    selected = hits[:top_k]
+
+    # Deduplicate: max MAX_CHUNKS_PER_PAPER chunks per paper
+    paper_chunk_count: dict[str, int] = {}
+    selected = []
+    for hit in hits:
+        paper_id = hit["_source"]["paper_id"]
+        count = paper_chunk_count.get(paper_id, 0)
+        if count < MAX_CHUNKS_PER_PAPER:
+            selected.append(hit)
+            paper_chunk_count[paper_id] = count + 1
+        if len(selected) >= top_k:
+            break
 
     sources: list[SourceChunk] = []
     blocks: list[str] = []

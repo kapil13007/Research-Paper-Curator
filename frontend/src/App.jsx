@@ -1,12 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { useAuth } from './context/AuthContext.jsx'
 import AuthPage from './pages/AuthPage.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import SourceCard from './components/SourceCard.jsx'
-import {
-  createConversation, listConversations,
-  getMessages, streamQuestion,
-} from './api.js'
+import { createConversation, listConversations, getMessages, streamQuestion } from './api.js'
+import { createSmoothStream } from './smoothStream.js'
 
 function decodeHtml(text) {
   return text
@@ -23,15 +21,32 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const bottomRef = useRef(null)
+  const chatAreaRef = useRef(null)
   const inputRef = useRef(null)
+  const userScrolledUp = useRef(false)
+  const scrollThrottleRef = useRef(null)
 
   useEffect(() => {
     if (token) loadConversations()
   }, [token])
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  const handleScroll = useCallback(() => {
+    if (!chatAreaRef.current) return
+    const { scrollTop, scrollHeight, clientHeight } = chatAreaRef.current
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100
+    userScrolledUp.current = !isNearBottom
+  }, [])
+
+  function scrollToBottom() {
+    if (userScrolledUp.current) return
+    if (scrollThrottleRef.current) return
+    scrollThrottleRef.current = setTimeout(() => {
+      if (!userScrolledUp.current) {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+      }
+      scrollThrottleRef.current = null
+    }, 500)
+  }
 
   async function loadConversations() {
     const convs = await listConversations(token)
@@ -43,6 +58,7 @@ export default function App() {
     setConversations(prev => [{ id: conv.id, title: conv.title, updated_at: conv.created_at }, ...prev])
     setActiveConvId(conv.id)
     setMessages([])
+    userScrolledUp.current = false
     inputRef.current?.focus()
   }
 
@@ -54,6 +70,8 @@ export default function App() {
       text: m.content,
       sources: m.sources || [],
     })))
+    userScrolledUp.current = false
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'instant' }), 50)
   }
 
   async function handleAsk(e) {
@@ -71,31 +89,46 @@ export default function App() {
 
     setQuestion('')
     setIsStreaming(true)
+    userScrolledUp.current = false
     setMessages(m => [...m, { role: 'user', text: q }, { role: 'assistant', text: '', sources: [], rewritten: null }])
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
+
+    // Create smooth stream — renders one token every 20ms for natural feel
+    const smoother = createSmoothStream((token) => {
+      setMessages(m => {
+        const copy = [...m]
+        const last = { ...copy[copy.length - 1] }
+        last.text += token
+        copy[copy.length - 1] = last
+        return copy
+      })
+      scrollToBottom()
+    }, 20) // 20ms per token = ~50 chars/second — feels natural
 
     try {
       await streamQuestion(token, convId, q, (event) => {
-        setMessages(m => {
-          const copy = [...m]
-          const last = { ...copy[copy.length - 1] }
-          if (event.type === 'sources') {
+        if (event.type === 'sources') {
+          setMessages(m => {
+            const copy = [...m]
+            const last = { ...copy[copy.length - 1] }
             last.sources = event.sources || []
             last.rewritten = event.rewritten_query
-          } else if (event.type === 'token') {
-            last.text += event.token
-          } else if (event.type === 'done') {
-            // Update conversation title if auto-generated
-            if (event.title) {
-              setConversations(prev => prev.map(c =>
-                c.id === convId ? { ...c, title: event.title, updated_at: new Date().toISOString() } : c
-              ))
-            }
+            copy[copy.length - 1] = last
+            return copy
+          })
+        } else if (event.type === 'token') {
+          smoother.push(event.token) // buffer token, render smoothly
+        } else if (event.type === 'done') {
+          smoother.flush() // drain remaining tokens
+          if (event.title) {
+            setConversations(prev => prev.map(c =>
+              c.id === convId ? { ...c, title: event.title, updated_at: new Date().toISOString() } : c
+            ))
           }
-          copy[copy.length - 1] = last
-          return copy
-        })
+        }
       })
     } catch (err) {
+      smoother.flush()
       setMessages(m => {
         const copy = [...m]
         copy[copy.length - 1] = { role: 'assistant', text: `Error: ${err.message}`, sources: [] }
@@ -103,6 +136,10 @@ export default function App() {
       })
     } finally {
       setIsStreaming(false)
+      if (scrollThrottleRef.current) {
+        clearTimeout(scrollThrottleRef.current)
+        scrollThrottleRef.current = null
+      }
     }
   }
 
@@ -135,14 +172,14 @@ export default function App() {
           <span className="topbar-title">
             {activeConvId
               ? conversations.find(c => c.id === activeConvId)?.title || 'Chat'
-              : 'Research Paper Curator'}
+              : 'Tome'}
           </span>
         </header>
 
-        <main className="chat-area">
+        <main className="chat-area" ref={chatAreaRef} onScroll={handleScroll}>
           {messages.length === 0 && (
             <div className="welcome">
-              <h2>📚 Research Paper Curator</h2>
+              <h2>Tome</h2>
               <p>Ask questions about the latest arXiv papers in AI, ML, and NLP</p>
               <div className="suggestions">
                 {[
@@ -162,7 +199,7 @@ export default function App() {
           {messages.map((msg, i) => (
             <div key={i} className={`message-row ${msg.role}`}>
               <div className="message-avatar">
-                {msg.role === 'user' ? '👤' : '📚'}
+                {msg.role === 'user' ? '👤' : 'T'}
               </div>
               <div className="message-body">
                 <div className="message-content">
@@ -206,7 +243,7 @@ export default function App() {
               }
             </button>
           </form>
-          <div className="composer-hint">Research Paper Curator can make mistakes. Verify important information.</div>
+          <div className="composer-hint">Tome can make mistakes. Verify important information.</div>
         </div>
       </div>
     </div>

@@ -1,13 +1,27 @@
-import { useState } from 'react'
-import { renameConversation, deleteConversation } from '../api.js'
+import { useState, useEffect, useRef } from 'react'
+import { renameConversation, deleteConversation, logout } from '../api.js'
 import { useAuth } from '../context/AuthContext.jsx'
-import { logout } from '../api.js'
 
 export default function Sidebar({ conversations, activeId, onSelect, onNew, onRename, onDelete }) {
   const { user, token, signOut } = useAuth()
   const [editingId, setEditingId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
   const [menuId, setMenuId] = useState(null)
+  const [showUserMenu, setShowUserMenu] = useState(false)
+  const userMenuRef = useRef(null)
+
+  // Close user menu when clicking outside
+  useEffect(() => {
+    function handleClickOutside(e) {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setShowUserMenu(false)
+      }
+    }
+    if (showUserMenu) {
+      document.addEventListener('mousedown', handleClickOutside)
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [showUserMenu])
 
   async function handleLogout() {
     await logout(token)
@@ -33,7 +47,6 @@ export default function Sidebar({ conversations, activeId, onSelect, onNew, onRe
     setMenuId(null)
   }
 
-  // Group conversations by date
   const today = new Date().toDateString()
   const yesterday = new Date(Date.now() - 86400000).toDateString()
   const groups = { Today: [], Yesterday: [], 'Previous 7 days': [], Older: [] }
@@ -48,8 +61,16 @@ export default function Sidebar({ conversations, activeId, onSelect, onNew, onRe
 
   return (
     <aside className="sidebar">
-      <div className="sidebar-header">
-        <span className="sidebar-logo">📚</span>
+      {/* App title */}
+      <div className="sidebar-title">
+        <span className="app-name">Tome</span>
+      </div>
+
+      {/* Divider */}
+      <div className="sidebar-divider" />
+
+      {/* New chat BELOW divider */}
+      <div className="sidebar-new-chat-section">
         <button className="new-chat-btn" onClick={onNew}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M12 5v14M5 12h14"/>
@@ -58,6 +79,7 @@ export default function Sidebar({ conversations, activeId, onSelect, onNew, onRe
         </button>
       </div>
 
+      {/* Conversation list */}
       <nav className="sidebar-nav">
         {Object.entries(groups).map(([label, convs]) =>
           convs.length > 0 && (
@@ -104,16 +126,22 @@ export default function Sidebar({ conversations, activeId, onSelect, onNew, onRe
         )}
       </nav>
 
-      <div className="sidebar-footer">
-        <div className="user-info">
+      {/* Footer — avatar only with click-outside-to-close */}
+      <div className="sidebar-footer" ref={userMenuRef}>
+        {showUserMenu && (
+          <div className="user-menu">
+            <div className="user-menu-email">{user?.email}</div>
+            <button className="user-menu-logout" onClick={handleLogout}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+              </svg>
+              Sign out
+            </button>
+          </div>
+        )}
+        <div className="user-section" onClick={() => setShowUserMenu(m => !m)}>
           <div className="user-avatar">{user?.email?.[0]?.toUpperCase()}</div>
-          <span className="user-email">{user?.email}</span>
         </div>
-        <button className="logout-btn" onClick={handleLogout} title="Sign out">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
-          </svg>
-        </button>
       </div>
     </aside>
   )
