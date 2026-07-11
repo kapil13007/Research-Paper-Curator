@@ -35,40 +35,7 @@ Key capabilities:
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        OFFLINE PIPELINE                         │
-│                    (runs daily via Airflow)                      │
-│                                                                 │
-│  arXiv API → Airflow DAG → Docling Service → Jina Embeddings   │
-│                                    ↓               ↓            │
-│                              PDF Parsing      Vector + BM25     │
-│                                    └───────────────→ OpenSearch │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│                        ONLINE PIPELINE                          │
-│                     (per user query)                            │
-│                                                                 │
-│  React UI → FastAPI → Query Rewriter (Groq LLM)                │
-│                  ↓                                              │
-│           OpenSearch Hybrid Search (BM25 + Vector, RRF)        │
-│                  ↓                                              │
-│           Top-K Chunks → Groq LLM Generation                   │
-│                  ↓                                              │
-│           Streamed Answer → React UI                            │
-│                  ↓                                              │
-│           Langfuse (full trace logged)                          │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│                     SUPPORTING SYSTEMS                          │
-│                                                                 │
-│  PostgreSQL — user accounts, conversation history               │
-│  Redis      — session/token management                          │
-│  JWT Auth   — per-user authentication                           │
-└─────────────────────────────────────────────────────────────────┘
-```
+<img src="assets/architecture diagram.jpg" alt="Tome Architecture Diagram" width="900"/>
 
 ---
 
